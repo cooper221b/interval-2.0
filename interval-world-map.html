@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interval World Exchange Map</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+        }
+
+        #header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        #header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+
+        #header p {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        #controls {
+            background: white;
+            padding: 15px 20px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            flex-wrap: wrap;
+        }
+
+        #search {
+            flex: 1;
+            min-width: 200px;
+            padding: 10px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        #search:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        #stats {
+            display: flex;
+            gap: 20px;
+            font-size: 14px;
+        }
+
+        .stat {
+            color: #666;
+        }
+
+        .stat-value {
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        #map {
+            height: calc(100vh - 150px);
+            width: 100%;
+        }
+
+        .custom-tooltip {
+            background: white;
+            border: none;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            min-width: 250px;
+        }
+
+        .custom-tooltip::before {
+            border-top-color: white;
+        }
+
+        .tooltip-title {
+            font-size: 16px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #667eea;
+        }
+
+        .tooltip-info {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .tooltip-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: #555;
+        }
+
+        .tooltip-icon {
+            font-size: 16px;
+            width: 20px;
+        }
+
+        .leaflet-popup-content-wrapper {
+            border-radius: 8px;
+        }
+
+        .custom-marker {
+            background: #667eea;
+            border: 3px solid white;
+            border-radius: 50%;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+            width: 16px;
+            height: 16px;
+            transition: all 0.3s;
+        }
+
+        .custom-marker:hover {
+            transform: scale(1.3);
+            background: #764ba2;
+            z-index: 1000;
+        }
+
+        #loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            display: none;
+            z-index: 10000;
+        }
+
+        #loading.active {
+            display: block;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="header">
+        <h1>🌍 Interval World Exchange Locations</h1>
+        <p>Explore available timeshare exchange properties worldwide</p>
+    </div>
+
+    <div id="controls">
+        <input type="text" id="search" placeholder="Search by resort name, city, or country...">
+        <div id="stats">
+            <div class="stat">
+                Total Resorts: <span class="stat-value" id="total-count">0</span>
+            </div>
+            <div class="stat">
+                Visible: <span class="stat-value" id="visible-count">0</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="loading">
+        <div class="spinner"></div>
+        <div>Loading resorts...</div>
+    </div>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Sample resort data - Replace this with actual Interval World data
+        // You can populate this by:
+        // 1. Logging into Interval World and browsing the resort directory
+        // 2. Using browser dev tools to extract data
+        // 3. Manually collecting resort information
+        const resorts = [
+            // Caribbean & Atlantic Islands
+            {
+                name: "Harborside Resort at Atlantis",
+                city: "Paradise Island",
+                country: "Bahamas",
+                lat: 25.0848,
+                lng: -77.3210,
+                airportDistance: "15 km from Nassau International Airport"
+            },
+            {
+                name: "The Reef at Atlantis",
+                city: "Paradise Island",
+                country: "Bahamas",
+                lat: 25.0865,
+                lng: -77.3195,
+                airportDistance: "15 km from Nassau International Airport"
+            },
+            {
+                name: "Marriott's Aruba Surf Club",
+                city: "Palm Beach",
+                country: "Aruba",
+                lat: 12.5678,
+                lng: -70.0456,
+                airportDistance: "8 km from Queen Beatrix International Airport"
+            },
+            {
+                name: "Divi Aruba Phoenix Beach Resort",
+                city: "Oranjestad",
+                country: "Aruba",
+                lat: 12.5234,
+                lng: -70.0389,
+                airportDistance: "4 km from Queen Beatrix International Airport"
+            },
+            {
+                name: "The Westin St. Maarten Dawn Beach Resort",
+                city: "Oyster Pond",
+                country: "St. Maarten",
+                lat: 18.0879,
+                lng: -63.0234,
+                airportDistance: "12 km from Princess Juliana International Airport"
+            },
+
+            // USA - Florida
+            {
+                name: "Sheraton Vistana Villages Resort",
+                city: "Orlando",
+                country: "USA",
+                lat: 28.3872,
+                lng: -81.5103,
+                airportDistance: "22 km from Orlando International Airport"
+            },
+            {
+                name: "Westgate Lakes Resort & Spa",
+                city: "Orlando",
+                country: "USA",
+                lat: 28.4532,
+                lng: -81.4689,
+                airportDistance: "18 km from Orlando International Airport"
+            },
+            {
+                name: "Marriott's Grande Vista",
+                city: "Orlando",
+                country: "USA",
+                lat: 28.4267,
+                lng: -81.4345,
+                airportDistance: "15 km from Orlando International Airport"
+            },
+            {
+                name: "The Resort on Cocoa Beach",
+                city: "Cocoa Beach",
+                country: "USA",
+                lat: 28.3200,
+                lng: -80.6076,
+                airportDistance: "25 km from Orlando International Airport"
+            },
+            {
+                name: "Marriott's Ocean Pointe",
+                city: "Palm Beach Shores",
+                country: "USA",
+                lat: 26.7767,
+                lng: -80.0356,
+                airportDistance: "18 km from Palm Beach International Airport"
+            },
+
+            // USA - Hawaii
+            {
+                name: "Marriott's Maui Ocean Club",
+                city: "Lahaina",
+                country: "USA",
+                lat: 20.9267,
+                lng: -156.6945,
+                airportDistance: "8 km from Kahului Airport"
+            },
+            {
+                name: "The Westin Princeville Ocean Resort Villas",
+                city: "Princeville",
+                country: "USA",
+                lat: 22.2167,
+                lng: -159.4856,
+                airportDistance: "45 km from Lihue Airport"
+            },
+
+            // USA - California
+            {
+                name: "Marriott's Desert Springs Villas",
+                city: "Palm Desert",
+                country: "USA",
+                lat: 33.7456,
+                lng: -116.3456,
+                airportDistance: "18 km from Palm Springs International Airport"
+            },
+
+            // Mexico
+            {
+                name: "Villa del Palmar Cancun",
+                city: "Cancun",
+                country: "Mexico",
+                lat: 21.0833,
+                lng: -86.7689,
+                airportDistance: "12 km from Cancun International Airport"
+            },
+            {
+                name: "Pueblo Bonito Sunset Beach Resort & Spa",
+                city: "Cabo San Lucas",
+                country: "Mexico",
+                lat: 22.8878,
+                lng: -109.9167,
+                airportDistance: "45 km from Los Cabos International Airport"
+            },
+            {
+                name: "The Royal Cancun",
+                city: "Cancun",
+                country: "Mexico",
+                lat: 21.1345,
+                lng: -86.7456,
+                airportDistance: "18 km from Cancun International Airport"
+            },
+
+            // Europe
+            {
+                name: "Marriott's Playa Andaluza",
+                city: "Estepona",
+                country: "Spain",
+                lat: 36.4234,
+                lng: -5.0356,
+                airportDistance: "75 km from Malaga Airport"
+            },
+            {
+                name: "Club La Costa at Marina del Sol",
+                city: "Mijas Costa",
+                country: "Spain",
+                lat: 36.5234,
+                lng: -4.6789,
+                airportDistance: "35 km from Malaga Airport"
+            },
+            {
+                name: "Marriott's Village d'Ile-de-France",
+                city: "Bailly-Romainvilliers",
+                country: "France",
+                lat: 48.8478,
+                lng: 2.8234,
+                airportDistance: "45 km from Charles de Gaulle Airport"
+            },
+            {
+                name: "Diamond Resorts Vilar do Golf",
+                city: "Aquiraz",
+                country: "Portugal",
+                lat: 37.0789,
+                lng: -7.9456,
+                airportDistance: "95 km from Faro Airport"
+            },
+
+            // Asia Pacific
+            {
+                name: "Marriott's Phuket Beach Club",
+                city: "Phuket",
+                country: "Thailand",
+                lat: 7.9345,
+                lng: 98.3456,
+                airportDistance: "32 km from Phuket International Airport"
+            },
+            {
+                name: "Grand Luxxe Vidanta Nuevo Vallarta",
+                city: "Nuevo Vallarta",
+                country: "Mexico",
+                lat: 20.6989,
+                lng: -105.2678,
+                airportDistance: "15 km from Puerto Vallarta International Airport"
+            },
+
+            // South Africa
+            {
+                name: "The Palace at The Lost City",
+                city: "Sun City",
+                country: "South Africa",
+                lat: -25.3456,
+                lng: 27.0789,
+                airportDistance: "180 km from O.R. Tambo International Airport"
+            },
+
+            // Costa Rica
+            {
+                name: "Marriott's Los Suenos Ocean & Golf Resort",
+                city: "Herradura",
+                country: "Costa Rica",
+                lat: 9.6234,
+                lng: -84.6345,
+                airportDistance: "85 km from Juan Santamaria International Airport"
+            }
+        ];
+
+        // Initialize map
+        const map = L.map('map').setView([25, 0], 2);
+
+        // Add tile layer
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            maxZoom: 18
+        }).addTo(map);
+
+        // Store all markers
+        let markers = [];
+
+        // Create custom icon
+        const createCustomIcon = () => {
+            return L.divIcon({
+                className: 'custom-marker-wrapper',
+                html: '<div class="custom-marker"></div>',
+                iconSize: [16, 16],
+                iconAnchor: [8, 8]
+            });
+        };
+
+        // Add markers for each resort
+        resorts.forEach(resort => {
+            const marker = L.marker([resort.lat, resort.lng], {
+                icon: createCustomIcon()
+            }).addTo(map);
+
+            // Create tooltip content
+            const tooltipContent = `
+                <div class="custom-tooltip">
+                    <div class="tooltip-title">${resort.name}</div>
+                    <div class="tooltip-info">
+                        <div class="tooltip-row">
+                            <span class="tooltip-icon">📍</span>
+                            <span>${resort.city}, ${resort.country}</span>
+                        </div>
+                        <div class="tooltip-row">
+                            <span class="tooltip-icon">✈️</span>
+                            <span>${resort.airportDistance}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Bind tooltip that shows on hover
+            marker.bindTooltip(tooltipContent, {
+                className: 'custom-tooltip',
+                direction: 'top',
+                offset: [0, -10]
+            });
+
+            // Also bind popup for click
+            marker.bindPopup(tooltipContent);
+
+            // Store marker with resort data for searching
+            markers.push({
+                marker: marker,
+                resort: resort
+            });
+        });
+
+        // Update stats
+        document.getElementById('total-count').textContent = resorts.length;
+        document.getElementById('visible-count').textContent = resorts.length;
+
+        // Search functionality
+        const searchInput = document.getElementById('search');
+        searchInput.addEventListener('input', (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            let visibleCount = 0;
+
+            markers.forEach(({ marker, resort }) => {
+                const searchableText = `${resort.name} ${resort.city} ${resort.country}`.toLowerCase();
+
+                if (searchableText.includes(searchTerm)) {
+                    marker.setOpacity(1);
+                    visibleCount++;
+                } else {
+                    marker.setOpacity(0.15);
+                }
+            });
+
+            document.getElementById('visible-count').textContent = visibleCount;
+        });
+
+        // Fit bounds to show all markers
+        if (resorts.length > 0) {
+            const group = new L.featureGroup(markers.map(m => m.marker));
+            map.fitBounds(group.getBounds().pad(0.1));
+        }
+    </script>
+</body>
+</html>
